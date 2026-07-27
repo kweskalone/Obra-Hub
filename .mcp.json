@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "magic": {
+      "command": "npx",
+      "args": ["-y", "@21st-dev/magic@latest"],
+      "env": {
+        "API_KEY": "21st_sk_41139e039ac31154f6a4ac84e65a955eb16c9c3128d8af40b9df698060df2c15"
+      }
+    }
+  }
+}
