@@ -2,7 +2,7 @@ const { z } = require('zod');
 const { pool } = require('../config/db');
 const { validateGhanaPhone } = require('../utils/phoneValidator');
 const { generateUniqueSlug } = require('../utils/slugify');
-const { hashPassword, issueToken } = require('../services/auth.service');
+const { hashPassword, verifyPassword, issueToken } = require('../services/auth.service');
 
 const registerSchema = z.object({
   phone: z.string(),
@@ -82,4 +82,38 @@ async function register(req, res, next) {
   }
 }
 
-module.exports = { register };
+const loginSchema = z.object({
+  phone: z.string(),
+  password: z.string(),
+});
+
+async function login(req, res, next) {
+  try {
+    const body = loginSchema.parse(req.body);
+    const phoneResult = validateGhanaPhone(body.phone);
+    if (!phoneResult.valid) {
+      return res.status(400).json({ error: 'Enter a valid Ghana phone number' });
+    }
+
+    const { rows } = await pool.query('SELECT * FROM users WHERE phone = $1', [phoneResult.normalized]);
+    const user = rows[0];
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid phone number or password' });
+    }
+
+    const passwordMatches = await verifyPassword(body.password, user.password_hash);
+    if (!passwordMatches) {
+      return res.status(401).json({ error: 'Invalid phone number or password' });
+    }
+
+    const token = issueToken(user);
+    res.json({ token, user: { id: user.id, phone: user.phone, role: user.role } });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid login data', details: err.errors });
+    }
+    next(err);
+  }
+}
+
+module.exports = { register, login };

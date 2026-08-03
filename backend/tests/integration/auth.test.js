@@ -2,6 +2,10 @@ const request = require('supertest');
 const { app } = require('../../src/app');
 const { pool } = require('../../src/config/db');
 
+afterAll(async () => {
+  await pool.end();
+});
+
 describe('POST /api/auth/register', () => {
   let categoryId;
 
@@ -17,10 +21,6 @@ describe('POST /api/auth/register', () => {
     await pool.query('DELETE FROM artisan_profiles');
     await pool.query('DELETE FROM craft_categories');
     await pool.query('DELETE FROM users');
-  });
-
-  afterAll(async () => {
-    await pool.end();
   });
 
   it('creates a user and a draft artisan profile', async () => {
@@ -68,5 +68,57 @@ describe('POST /api/auth/register', () => {
     await request(app).post('/api/auth/register').send(payload);
     const res = await request(app).post('/api/auth/register').send(payload);
     expect(res.status).toBe(409);
+  });
+});
+
+describe('POST /api/auth/login', () => {
+  let categoryId;
+
+  beforeEach(async () => {
+    const category = await pool.query(
+      `INSERT INTO craft_categories (name) VALUES ('Kente Weaving') RETURNING id`
+    );
+    categoryId = category.rows[0].id;
+    await request(app).post('/api/auth/register').send({
+      phone: '0551234567',
+      password: 'a-secure-password',
+      display_name: 'Ama Boateng',
+      city: 'Tema',
+      neighbourhood: 'Site 4',
+      craft_category_id: categoryId,
+    });
+  });
+
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('logs in with correct credentials', async () => {
+    const res = await request(app).post('/api/auth/login').send({
+      phone: '0551234567',
+      password: 'a-secure-password',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.token).toEqual(expect.any(String));
+    expect(res.body.user.phone).toBe('+233551234567');
+  });
+
+  it('rejects an incorrect password', async () => {
+    const res = await request(app).post('/api/auth/login').send({
+      phone: '0551234567',
+      password: 'wrong-password',
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects an unknown phone number', async () => {
+    const res = await request(app).post('/api/auth/login').send({
+      phone: '0209999999',
+      password: 'whatever',
+    });
+    expect(res.status).toBe(401);
   });
 });
