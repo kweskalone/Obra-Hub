@@ -1,0 +1,138 @@
+const request = require('supertest');
+const { app } = require('../../src/app');
+const { pool } = require('../../src/config/db');
+const { issueToken } = require('../../src/services/auth.service');
+
+const adminToken = issueToken({ id: '00000000-0000-0000-0000-000000000001', role: 'admin' });
+const artisanToken = issueToken({ id: '00000000-0000-0000-0000-000000000002', role: 'artisan' });
+
+async function registerArtisan(overrides = {}) {
+  const category = await pool.query(`INSERT INTO craft_categories (name) VALUES ($1) RETURNING id`, [
+    overrides.categoryName || 'Metal Work',
+  ]);
+  const res = await request(app)
+    .post('/api/auth/register')
+    .send({
+      phone: overrides.phone || '0241112222',
+      password: 'a-secure-password',
+      display_name: overrides.display_name || 'Yaw Owusu',
+      city: 'Tema',
+      neighbourhood: 'Community 2',
+      craft_category_id: category.rows[0].id,
+    });
+  return res.body;
+}
+
+afterAll(async () => {
+  await pool.end();
+});
+
+describe('GET /api/admin/artisans', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('rejects a request with no token', async () => {
+    const res = await request(app).get('/api/admin/artisans');
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects a non-admin token', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans')
+      .set('Authorization', `Bearer ${artisanToken}`);
+    expect(res.status).toBe(403);
+  });
+
+  it('defaults to listing pending profiles', async () => {
+    const { profile: pendingProfile } = await registerArtisan({
+      phone: '0241113333',
+      categoryName: 'Metal Work 1',
+    });
+    const { profile: liveProfile } = await registerArtisan({
+      phone: '0241114444',
+      display_name: 'Ama Boateng',
+      categoryName: 'Metal Work 2',
+    });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [
+      liveProfile.id,
+    ]);
+
+    const res = await request(app)
+      .get('/api/admin/artisans')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].id).toBe(pendingProfile.id);
+    expect(res.body.data[0].crafts).toEqual([
+      { category_id: expect.any(String), specializations: [] },
+    ]);
+    expect(res.body.total).toBe(1);
+  });
+
+  it('filters by an explicit status', async () => {
+    const { profile: liveProfile } = await registerArtisan({
+      phone: '0241115555',
+      categoryName: 'Metal Work 3',
+    });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [
+      liveProfile.id,
+    ]);
+    await registerArtisan({
+      phone: '0241116666',
+      display_name: 'Ama Boateng',
+      categoryName: 'Metal Work 4',
+    });
+
+    const res = await request(app)
+      .get('/api/admin/artisans?status=live')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].id).toBe(liveProfile.id);
+  });
+
+  it('returns every profile when status=all', async () => {
+    await registerArtisan({ phone: '0241117777', categoryName: 'Metal Work 5' });
+    await registerArtisan({
+      phone: '0241118888',
+      display_name: 'Ama Boateng',
+      categoryName: 'Metal Work 6',
+    });
+
+    const res = await request(app)
+      .get('/api/admin/artisans?status=all')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+    expect(res.body.total).toBe(2);
+  });
+
+  it('paginates with limit and offset', async () => {
+    await registerArtisan({
+      phone: '0241119991',
+      display_name: 'Artisan One',
+      categoryName: 'Metal Work 7',
+    });
+    await registerArtisan({
+      phone: '0241119992',
+      display_name: 'Artisan Two',
+      categoryName: 'Metal Work 8',
+    });
+    await registerArtisan({
+      phone: '0241119993',
+      display_name: 'Artisan Three',
+      categoryName: 'Metal Work 9',
+    });
+
+    const res = await request(app)
+      .get('/api/admin/artisans?status=all&limit=2&offset=1')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+    expect(res.body.total).toBe(3);
+  });
+});
