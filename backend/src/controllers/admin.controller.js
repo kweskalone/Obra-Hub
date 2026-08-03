@@ -62,4 +62,19 @@ async function listArtisans(req, res, next) {
   }
 }
 
-module.exports = { listArtisans };
+async function getArtisanById(req, res, next) {
+  try {
+    const { rows } = await pool.query(`SELECT ${PROFILE_FIELDS} FROM artisan_profiles WHERE id = $1`, [
+      req.params.id,
+    ]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
+    const [profile] = await attachCrafts(rows);
+    res.json(profile);
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { listArtisans, getArtisanById };
