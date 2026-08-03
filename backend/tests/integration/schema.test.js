@@ -73,4 +73,31 @@ describe('artisan_profiles / artisan_crafts schema', () => {
     expect(rejected.rows[0].profile_status).toBe('rejected');
     expect(rejected.rows[0].rejection_reason).toBe('Missing portfolio photos');
   });
+
+  it('rejects a duplicate (artisan_id, category_id) pair in artisan_crafts', async () => {
+    const user = await pool.query(
+      `INSERT INTO users (phone, password_hash, role) VALUES ($1, $2, 'artisan') RETURNING id`,
+      ['+233247654323', 'hash']
+    );
+    const category = await pool.query(
+      `INSERT INTO craft_categories (name) VALUES ('Kente Weaving') RETURNING id`
+    );
+    const profile = await pool.query(
+      `INSERT INTO artisan_profiles (user_id, display_name, slug, city, neighbourhood)
+       VALUES ($1, 'Yaw Owusu', 'yaw-owusu', 'Tema', 'Community 5') RETURNING id`,
+      [user.rows[0].id]
+    );
+
+    await pool.query('INSERT INTO artisan_crafts (artisan_id, category_id) VALUES ($1, $2)', [
+      profile.rows[0].id,
+      category.rows[0].id,
+    ]);
+
+    await expect(
+      pool.query('INSERT INTO artisan_crafts (artisan_id, category_id) VALUES ($1, $2)', [
+        profile.rows[0].id,
+        category.rows[0].id,
+      ])
+    ).rejects.toThrow();
+  });
 });
