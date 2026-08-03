@@ -77,4 +77,23 @@ async function getArtisanById(req, res, next) {
   }
 }
 
-module.exports = { listArtisans, getArtisanById };
+async function approveArtisan(req, res, next) {
+  try {
+    const { rows } = await pool.query(
+      `UPDATE artisan_profiles
+       SET profile_status = 'live', rejection_reason = NULL
+       WHERE id = $1
+       RETURNING ${PROFILE_FIELDS}`,
+      [req.params.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
+    const [profile] = await attachCrafts(rows);
+    res.json(profile);
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { listArtisans, getArtisanById, approveArtisan };

@@ -169,3 +169,52 @@ describe('GET /api/admin/artisans/:id', () => {
     expect(res.body.crafts).toHaveLength(1);
   });
 });
+
+describe('PATCH /api/admin/artisans/:id/approve', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('rejects a non-admin token', async () => {
+    const { profile } = await registerArtisan({ phone: '0241122222' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/approve`)
+      .set('Authorization', `Bearer ${artisanToken}`);
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 404 for an unknown id', async () => {
+    const res = await request(app)
+      .patch('/api/admin/artisans/00000000-0000-0000-0000-000000000099/approve')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('sets a pending profile to live', async () => {
+    const { profile } = await registerArtisan({ phone: '0241123333' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.profile_status).toBe('live');
+    expect(res.body.rejection_reason).toBeNull();
+  });
+
+  it('clears a prior rejection reason when re-approving', async () => {
+    const { profile } = await registerArtisan({ phone: '0241124444' });
+    await pool.query(
+      "UPDATE artisan_profiles SET profile_status = 'rejected', rejection_reason = 'Missing photos' WHERE id = $1",
+      [profile.id]
+    );
+
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.profile_status).toBe('live');
+    expect(res.body.rejection_reason).toBeNull();
+  });
+});
