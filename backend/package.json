@@ -10,6 +10,7 @@
     "migrate:down": "dotenv -e .env -- node-pg-migrate down",
     "migrate:test:up": "dotenv -e .env.test -- node-pg-migrate up",
     "seed:craft-categories": "dotenv -e .env -- node scripts/seed-craft-categories.js",
+    "seed:admin": "dotenv -e .env -- node scripts/seed-admin.js",
     "test": "dotenv -e .env.test -- jest --runInBand"
   },
   "dependencies": {
