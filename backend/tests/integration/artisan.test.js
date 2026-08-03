@@ -27,10 +27,6 @@ describe('GET /api/artisans/me', () => {
     await pool.query('DELETE FROM users');
   });
 
-  afterAll(async () => {
-    await pool.end();
-  });
-
   it('rejects a request with no token', async () => {
     const res = await request(app).get('/api/artisans/me');
     expect(res.status).toBe(401);
@@ -48,4 +44,42 @@ describe('GET /api/artisans/me', () => {
     const res = await request(app).get('/api/artisans/me').set('Authorization', 'Bearer not-a-real-token');
     expect(res.status).toBe(401);
   });
+});
+
+describe('PATCH /api/artisans/me', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('updates provided fields and leaves others untouched', async () => {
+    const { token } = await registerArtisan({ phone: '0241113333' });
+
+    const res = await request(app)
+      .patch('/api/artisans/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ bio: 'I have built furniture for 15 years.', availability_status: 'busy' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.bio).toBe('I have built furniture for 15 years.');
+    expect(res.body.availability_status).toBe('busy');
+    expect(res.body.city).toBe('Tema');
+  });
+
+  it('rejects an empty update body', async () => {
+    const { token } = await registerArtisan({ phone: '0241114444' });
+    const res = await request(app).patch('/api/artisans/me').set('Authorization', `Bearer ${token}`).send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an unauthenticated request', async () => {
+    const res = await request(app).patch('/api/artisans/me').send({ bio: 'hi' });
+    expect(res.status).toBe(401);
+  });
+});
+
+afterAll(async () => {
+  await pool.end();
 });
