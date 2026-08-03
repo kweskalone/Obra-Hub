@@ -57,4 +57,23 @@ async function updateMe(req, res, next) {
   }
 }
 
-module.exports = { getMe, updateMe };
+async function getBySlug(req, res, next) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, display_name, slug, bio, craft_origin, availability_status,
+              pricing_min, pricing_max, cover_image_url, intro_video_url,
+              city, neighbourhood, featured
+       FROM artisan_profiles
+       WHERE slug = $1 AND is_approved = true`,
+      [req.params.slug]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Artisan not found' });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { getMe, updateMe, getBySlug };
