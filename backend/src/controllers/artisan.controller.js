@@ -4,16 +4,24 @@ const { pool } = require('../config/db');
 async function getMe(req, res, next) {
   try {
     const { rows } = await pool.query(
-      `SELECT ap.*, ac.category_id, ac.specializations
-       FROM artisan_profiles ap
-       LEFT JOIN artisan_crafts ac ON ac.artisan_id = ap.id
-       WHERE ap.user_id = $1`,
+      `SELECT id, user_id, display_name, slug, bio, craft_origin, availability_status,
+              pricing_min, pricing_max, cover_image_url, intro_video_url,
+              city, neighbourhood, is_approved, featured, created_at
+       FROM artisan_profiles
+       WHERE user_id = $1`,
       [req.user.id]
     );
     if (rows.length === 0) {
       return res.status(404).json({ error: 'Artisan profile not found' });
     }
-    res.json(rows[0]);
+    const profile = rows[0];
+
+    const crafts = await pool.query(
+      `SELECT category_id, specializations FROM artisan_crafts WHERE artisan_id = $1`,
+      [profile.id]
+    );
+
+    res.json({ ...profile, crafts: crafts.rows });
   } catch (err) {
     next(err);
   }
@@ -25,8 +33,8 @@ const updateSchema = z.object({
   availability_status: z.enum(['open', 'busy']).optional(),
   pricing_min: z.number().int().nonnegative().optional(),
   pricing_max: z.number().int().nonnegative().optional(),
-  city: z.string().min(1).optional(),
-  neighbourhood: z.string().min(1).optional(),
+  city: z.string().min(1).max(100).optional(),
+  neighbourhood: z.string().min(1).max(100).optional(),
 });
 
 async function updateMe(req, res, next) {
