@@ -7,6 +7,10 @@ async function seedAdmin(pool, { phone, password, email }) {
     throw new Error(`Invalid Ghana phone number: ${phone}`);
   }
 
+  if (!password) {
+    throw new Error('ADMIN_PASSWORD is required');
+  }
+
   const passwordHash = await hashPassword(password);
   const { rows } = await pool.query(
     `INSERT INTO users (phone, email, password_hash, role)

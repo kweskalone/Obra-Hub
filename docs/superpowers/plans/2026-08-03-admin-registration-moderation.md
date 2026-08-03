@@ -57,7 +57,7 @@ Each new route file is a thin wrapper; `admin.controller.js` owns request valida
 - Consumes: `validateGhanaPhone` (`backend/src/utils/phoneValidator.js`), `hashPassword` (`backend/src/services/auth.service.js`), `pool` (`backend/src/config/db.js`).
 - Produces: `seedAdmin(pool, { phone, password, email }) -> Promise<string | null>` — resolves to the new user's `id` if created, or `null` if a user with that phone already exists (idempotent, safe to re-run). Rejects if `phone` fails `validateGhanaPhone`. Exported alongside a `require.main === module` direct-execution path that reads `ADMIN_PHONE`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` from the environment. Not consumed by any other task in this plan — it's a standalone operational script, same as `seed-craft-categories.js`.
 
-- [ ] **Step 1: Write the failing test — `backend/tests/integration/seedAdmin.test.js`**
+- [x] **Step 1: Write the failing test — `backend/tests/integration/seedAdmin.test.js`**
 
 ```js
 const { pool } = require('../../src/config/db');
@@ -113,12 +113,12 @@ describe('seedAdmin', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend && npm test -- seedAdmin.test.js`
 Expected: FAIL with "Cannot find module '../../scripts/seed-admin'"
 
-- [ ] **Step 3: Write the implementation — `backend/scripts/seed-admin.js`**
+- [x] **Step 3: Write the implementation — `backend/scripts/seed-admin.js`**
 
 ```js
 const { validateGhanaPhone } = require('../src/utils/phoneValidator');
@@ -167,7 +167,7 @@ if (require.main === module) {
 module.exports = { seedAdmin };
 ```
 
-- [ ] **Step 4: Add the npm script — `backend/package.json`**
+- [x] **Step 4: Add the npm script — `backend/package.json`**
 
 Add to `"scripts"`, alongside the existing `seed:craft-categories` line:
 
@@ -175,12 +175,12 @@ Add to `"scripts"`, alongside the existing `seed:craft-categories` line:
 "seed:admin": "dotenv -e .env -- node scripts/seed-admin.js",
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `cd backend && npm test -- seedAdmin.test.js`
 Expected: PASS (all 3 cases)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add backend/scripts/seed-admin.js backend/package.json backend/tests/integration/seedAdmin.test.js
@@ -199,7 +199,7 @@ git commit -m "feat: add admin bootstrap seed script"
 - Consumes: `req.user` as set by the existing `requireAuth` (`{ id, role }`) — this task does not touch `requireAuth` itself.
 - Produces: `requireAdmin(req, res, next)`, an Express middleware that responds `403 { error: 'Admin access required' }` when `req.user.role !== 'admin'`, otherwise calls `next()`. Exported alongside `requireAuth` from the same file. Consumed by Task 3's `admin.routes.js` as `router.get('/', requireAuth, requireAdmin, listArtisans)`.
 
-- [ ] **Step 1: Write the failing test — `backend/tests/unit/requireAdmin.test.js`**
+- [x] **Step 1: Write the failing test — `backend/tests/unit/requireAdmin.test.js`**
 
 ```js
 const { requireAdmin } = require('../../src/middleware/auth');
@@ -232,12 +232,12 @@ describe('requireAdmin', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend && npm test -- requireAdmin.test.js`
 Expected: FAIL with "requireAdmin is not a function" (or similar — the export doesn't exist yet)
 
-- [ ] **Step 3: Add `requireAdmin` to `backend/src/middleware/auth.js`**
+- [x] **Step 3: Add `requireAdmin` to `backend/src/middleware/auth.js`**
 
 The file currently ends with:
 
@@ -258,12 +258,12 @@ function requireAdmin(req, res, next) {
 module.exports = { requireAuth, requireAdmin };
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend && npm test -- requireAdmin.test.js`
 Expected: PASS (both cases)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend/src/middleware/auth.js backend/tests/unit/requireAdmin.test.js
@@ -284,7 +284,7 @@ git commit -m "feat: add requireAdmin middleware"
 - Consumes: `requireAuth`, `requireAdmin` (Task 2, `backend/src/middleware/auth.js`); `pool` (`backend/src/config/db.js`); `issueToken` (`backend/src/services/auth.service.js`, used only by tests to mint admin/artisan tokens directly — `requireAuth` verifies the JWT signature and reads `role` from its payload, so no admin user needs to exist in the database for these tests).
 - Produces: `GET /api/admin/artisans?status=&limit=&offset=` → `200 { data: [...], total: N }`. Each item in `data` has the shape `{ id, user_id, display_name, slug, bio, craft_origin, availability_status, pricing_min, pricing_max, cover_image_url, intro_video_url, city, neighbourhood, profile_status, rejection_reason, featured, created_at, crafts: [{ category_id, specializations }, ...] }`. `admin.controller.js` exports `{ listArtisans }` (grows in later tasks); `admin.routes.js` exports an Express `Router` mounted at `/api/admin/artisans`. Consumed by Task 4 (adds `getArtisanById` to the same controller/router).
 
-- [ ] **Step 1: Write the failing test — `backend/tests/integration/admin.test.js`**
+- [x] **Step 1: Write the failing test — `backend/tests/integration/admin.test.js`**
 
 ```js
 const request = require('supertest');
@@ -427,12 +427,12 @@ describe('GET /api/admin/artisans', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: FAIL — `GET /api/admin/artisans` returns 404 (route does not exist).
 
-- [ ] **Step 3: Write the controller — `backend/src/controllers/admin.controller.js`**
+- [x] **Step 3: Write the controller — `backend/src/controllers/admin.controller.js`**
 
 ```js
 const { z } = require('zod');
@@ -502,7 +502,7 @@ async function listArtisans(req, res, next) {
 module.exports = { listArtisans };
 ```
 
-- [ ] **Step 4: Write the router — `backend/src/routes/admin.routes.js`**
+- [x] **Step 4: Write the router — `backend/src/routes/admin.routes.js`**
 
 ```js
 const express = require('express');
@@ -516,7 +516,7 @@ router.get('/', requireAuth, requireAdmin, listArtisans);
 module.exports = router;
 ```
 
-- [ ] **Step 5: Mount the router in `backend/src/app.js`**
+- [x] **Step 5: Mount the router in `backend/src/app.js`**
 
 Add near the top with the other route requires:
 
@@ -530,12 +530,12 @@ Add after the existing `app.use('/api/craft-categories', craftCategoryRoutes);`:
 app.use('/api/admin/artisans', adminRoutes);
 ```
 
-- [ ] **Step 6: Run test to verify it passes**
+- [x] **Step 6: Run test to verify it passes**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: PASS (all 6 cases)
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add backend/src/controllers/admin.controller.js backend/src/routes/admin.routes.js backend/src/app.js backend/tests/integration/admin.test.js
@@ -555,7 +555,7 @@ git commit -m "feat: add admin artisan listing endpoint"
 - Consumes: `PROFILE_FIELDS`, `attachCrafts` (both already defined in `admin.controller.js` from Task 3 — reuse them directly, no new imports).
 - Produces: `GET /api/admin/artisans/:id` (protected) → `200` with the same row shape as one item from Task 3's `data` array, or `404` if `:id` doesn't match any `artisan_profiles.id`.
 
-- [ ] **Step 1: Write the failing test — append to `backend/tests/integration/admin.test.js`**
+- [x] **Step 1: Write the failing test — append to `backend/tests/integration/admin.test.js`**
 
 ```js
 describe('GET /api/admin/artisans/:id', () => {
@@ -592,12 +592,12 @@ describe('GET /api/admin/artisans/:id', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: FAIL — `GET /api/admin/artisans/:id` returns 404 from Express's default handler (no matching route), which happens to share a status code with the "unknown id" case — verify by checking the response body is Express's default HTML/text, not the controller's `{ error: 'Artisan profile not found' }` JSON, confirming the route truly doesn't exist yet.
 
-- [ ] **Step 3: Add `getArtisanById` to `backend/src/controllers/admin.controller.js`**
+- [x] **Step 3: Add `getArtisanById` to `backend/src/controllers/admin.controller.js`**
 
 Add below `attachCrafts`, above `module.exports`:
 
@@ -622,7 +622,7 @@ module.exports = { listArtisans, getArtisanById };
 
 (This replaces the file's existing `module.exports = { listArtisans };` line.)
 
-- [ ] **Step 4: Add the route in `backend/src/routes/admin.routes.js`**
+- [x] **Step 4: Add the route in `backend/src/routes/admin.routes.js`**
 
 ```js
 const express = require('express');
@@ -637,12 +637,12 @@ router.get('/:id', requireAuth, requireAdmin, getArtisanById);
 module.exports = router;
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: PASS (all 9 cases)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add backend/src/controllers/admin.controller.js backend/src/routes/admin.routes.js backend/tests/integration/admin.test.js
@@ -661,7 +661,7 @@ git commit -m "feat: add admin single artisan profile lookup"
 **Interfaces:**
 - Produces: `PATCH /api/admin/artisans/:id/approve` (protected, no request body) → `200` with the updated profile row (same shape as Task 3/4). Sets `profile_status = 'live'` and `rejection_reason = NULL`. `404` if `:id` not found. Allowed from any current `profile_status` (pending, live, or rejected) — no transition restrictions.
 
-- [ ] **Step 1: Write the failing test — append to `backend/tests/integration/admin.test.js`**
+- [x] **Step 1: Write the failing test — append to `backend/tests/integration/admin.test.js`**
 
 ```js
 describe('PATCH /api/admin/artisans/:id/approve', () => {
@@ -714,12 +714,12 @@ describe('PATCH /api/admin/artisans/:id/approve', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: FAIL — `PATCH /api/admin/artisans/:id/approve` returns 404 (route does not exist).
 
-- [ ] **Step 3: Add `approveArtisan` to `backend/src/controllers/admin.controller.js`**
+- [x] **Step 3: Add `approveArtisan` to `backend/src/controllers/admin.controller.js`**
 
 Add below `getArtisanById`, above `module.exports`:
 
@@ -746,7 +746,7 @@ async function approveArtisan(req, res, next) {
 module.exports = { listArtisans, getArtisanById, approveArtisan };
 ```
 
-- [ ] **Step 4: Add the route in `backend/src/routes/admin.routes.js`**
+- [x] **Step 4: Add the route in `backend/src/routes/admin.routes.js`**
 
 ```js
 const express = require('express');
@@ -762,12 +762,12 @@ router.patch('/:id/approve', requireAuth, requireAdmin, approveArtisan);
 module.exports = router;
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: PASS (all 13 cases)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add backend/src/controllers/admin.controller.js backend/src/routes/admin.routes.js backend/tests/integration/admin.test.js
@@ -786,7 +786,7 @@ git commit -m "feat: add admin approve-artisan endpoint"
 **Interfaces:**
 - Produces: `PATCH /api/admin/artisans/:id/reject` (protected) → `200` with the updated profile row on success. Request body `{ reason: string }`, required and non-empty — `400 { error: 'A rejection reason is required', details: [...] }` if missing or empty. Sets `profile_status = 'rejected'` and `rejection_reason = reason`. `404` if `:id` not found. Allowed from any current `profile_status` — no transition restrictions.
 
-- [ ] **Step 1: Write the failing test — append to `backend/tests/integration/admin.test.js`**
+- [x] **Step 1: Write the failing test — append to `backend/tests/integration/admin.test.js`**
 
 ```js
 describe('PATCH /api/admin/artisans/:id/reject', () => {
@@ -858,12 +858,12 @@ describe('PATCH /api/admin/artisans/:id/reject', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: FAIL — `PATCH /api/admin/artisans/:id/reject` returns 404 (route does not exist).
 
-- [ ] **Step 3: Add `rejectArtisan` to `backend/src/controllers/admin.controller.js`**
+- [x] **Step 3: Add `rejectArtisan` to `backend/src/controllers/admin.controller.js`**
 
 `z` is already imported at the top of this file (from Task 3). Add below `approveArtisan`, above `module.exports`:
 
@@ -898,7 +898,7 @@ async function rejectArtisan(req, res, next) {
 module.exports = { listArtisans, getArtisanById, approveArtisan, rejectArtisan };
 ```
 
-- [ ] **Step 4: Add the route in `backend/src/routes/admin.routes.js`**
+- [x] **Step 4: Add the route in `backend/src/routes/admin.routes.js`**
 
 ```js
 const express = require('express');
@@ -920,17 +920,17 @@ router.patch('/:id/reject', requireAuth, requireAdmin, rejectArtisan);
 module.exports = router;
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `cd backend && npm test -- admin.test.js`
 Expected: PASS (all 19 cases)
 
-- [ ] **Step 6: Run the full suite to confirm no regressions**
+- [x] **Step 6: Run the full suite to confirm no regressions**
 
 Run: `cd backend && npm test`
 Expected: PASS (all suites, including every pre-existing test file)
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add backend/src/controllers/admin.controller.js backend/src/routes/admin.routes.js backend/tests/integration/admin.test.js

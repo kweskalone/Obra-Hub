@@ -11,7 +11,7 @@ async function attachCrafts(profiles) {
   }
   const ids = profiles.map((profile) => profile.id);
   const { rows: crafts } = await pool.query(
-    `SELECT artisan_id, category_id, specializations FROM artisan_crafts WHERE artisan_id = ANY($1::uuid[])`,
+    `SELECT artisan_id, category_id, specializations FROM artisan_crafts WHERE artisan_id = ANY($1::uuid[]) ORDER BY category_id`,
     [ids]
   );
   const craftsByArtisan = new Map();
@@ -31,6 +31,12 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
+
+const idParamSchema = z.string().uuid();
+
+function isValidId(id) {
+  return idParamSchema.safeParse(id).success;
+}
 
 async function listArtisans(req, res, next) {
   try {
@@ -64,6 +70,9 @@ async function listArtisans(req, res, next) {
 
 async function getArtisanById(req, res, next) {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
     const { rows } = await pool.query(`SELECT ${PROFILE_FIELDS} FROM artisan_profiles WHERE id = $1`, [
       req.params.id,
     ]);
@@ -79,6 +88,9 @@ async function getArtisanById(req, res, next) {
 
 async function approveArtisan(req, res, next) {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
     const { rows } = await pool.query(
       `UPDATE artisan_profiles
        SET profile_status = 'live', rejection_reason = NULL
@@ -97,11 +109,14 @@ async function approveArtisan(req, res, next) {
 }
 
 const rejectSchema = z.object({
-  reason: z.string().min(1, 'A rejection reason is required'),
+  reason: z.string().trim().min(1, 'A rejection reason is required'),
 });
 
 async function rejectArtisan(req, res, next) {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
     const { reason } = rejectSchema.parse(req.body);
     const { rows } = await pool.query(
       `UPDATE artisan_profiles

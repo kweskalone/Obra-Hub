@@ -111,6 +111,41 @@ describe('GET /api/admin/artisans', () => {
     expect(res.body.total).toBe(2);
   });
 
+  it('rejects an invalid status value', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans?status=bogus')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a limit of 0', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans?limit=0')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a limit above 100', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans?limit=101')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a non-numeric limit', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans?limit=abc')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a negative offset', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans?offset=-1')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+  });
+
   it('paginates with limit and offset', async () => {
     await registerArtisan({
       phone: '0241119991',
@@ -150,9 +185,23 @@ describe('GET /api/admin/artisans/:id', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects a non-admin token', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans/00000000-0000-0000-0000-000000000099')
+      .set('Authorization', `Bearer ${artisanToken}`);
+    expect(res.status).toBe(403);
+  });
+
   it('returns 404 for an unknown id', async () => {
     const res = await request(app)
       .get('/api/admin/artisans/00000000-0000-0000-0000-000000000099')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 404 for a malformed id', async () => {
+    const res = await request(app)
+      .get('/api/admin/artisans/not-a-uuid')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(404);
   });
@@ -178,6 +227,12 @@ describe('PATCH /api/admin/artisans/:id/approve', () => {
     await pool.query('DELETE FROM users');
   });
 
+  it('rejects a request with no token', async () => {
+    const { profile } = await registerArtisan({ phone: '0241122221' });
+    const res = await request(app).patch(`/api/admin/artisans/${profile.id}/approve`);
+    expect(res.status).toBe(401);
+  });
+
   it('rejects a non-admin token', async () => {
     const { profile } = await registerArtisan({ phone: '0241122222' });
     const res = await request(app)
@@ -189,6 +244,13 @@ describe('PATCH /api/admin/artisans/:id/approve', () => {
   it('returns 404 for an unknown id', async () => {
     const res = await request(app)
       .patch('/api/admin/artisans/00000000-0000-0000-0000-000000000099/approve')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 404 for a malformed id', async () => {
+    const res = await request(app)
+      .patch('/api/admin/artisans/not-a-uuid/approve')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(404);
   });
@@ -227,6 +289,14 @@ describe('PATCH /api/admin/artisans/:id/reject', () => {
     await pool.query('DELETE FROM users');
   });
 
+  it('rejects a request with no token', async () => {
+    const { profile } = await registerArtisan({ phone: '0241125554' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .send({ reason: 'Missing photos' });
+    expect(res.status).toBe(401);
+  });
+
   it('rejects a non-admin token', async () => {
     const { profile } = await registerArtisan({ phone: '0241125555' });
     const res = await request(app)
@@ -239,6 +309,14 @@ describe('PATCH /api/admin/artisans/:id/reject', () => {
   it('returns 404 for an unknown id', async () => {
     const res = await request(app)
       .patch('/api/admin/artisans/00000000-0000-0000-0000-000000000099/reject')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Missing photos' });
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 404 for a malformed id', async () => {
+    const res = await request(app)
+      .patch('/api/admin/artisans/not-a-uuid/reject')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ reason: 'Missing photos' });
     expect(res.status).toBe(404);
@@ -262,6 +340,15 @@ describe('PATCH /api/admin/artisans/:id/reject', () => {
     expect(res.status).toBe(400);
   });
 
+  it('rejects with a 400 when reason is whitespace only', async () => {
+    const { profile } = await registerArtisan({ phone: '0241127778' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: '   ' });
+    expect(res.status).toBe(400);
+  });
+
   it('rejects a pending profile with a reason', async () => {
     const { profile } = await registerArtisan({ phone: '0241128888' });
     const res = await request(app)
@@ -274,7 +361,7 @@ describe('PATCH /api/admin/artisans/:id/reject', () => {
   });
 
   it('allows rejecting an already-live profile', async () => {
-    const { profile } = await registerArtisan({ phone: '0241129999' });
+    const { profile } = await registerArtisan({ phone: '0241131111' });
     await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [profile.id]);
 
     const res = await request(app)
