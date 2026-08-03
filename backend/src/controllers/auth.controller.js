@@ -42,7 +42,7 @@ async function register(req, res, next) {
       );
       const user = userResult.rows[0];
 
-      const slug = await generateUniqueSlug(body.display_name);
+      const slug = await generateUniqueSlug(body.display_name, client);
       const profileResult = await client.query(
         `INSERT INTO artisan_profiles (user_id, display_name, slug, city, neighbourhood)
          VALUES ($1, $2, $3, $4, $5)
@@ -67,6 +67,9 @@ async function register(req, res, next) {
       });
     } catch (err) {
       await client.query('ROLLBACK');
+      if (err.code === '23505') {
+        return res.status(409).json({ error: 'An account with this phone number already exists' });
+      }
       throw err;
     } finally {
       client.release();

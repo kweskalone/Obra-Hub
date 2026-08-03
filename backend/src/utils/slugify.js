@@ -9,14 +9,14 @@ function slugifyBase(displayName) {
     .replace(/-+/g, '-');
 }
 
-async function generateUniqueSlug(displayName) {
+async function generateUniqueSlug(displayName, queryable = pool) {
   const base = slugifyBase(displayName);
   let candidate = base;
   let suffix = 1;
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const { rows } = await pool.query('SELECT 1 FROM artisan_profiles WHERE slug = $1', [candidate]);
+    const { rows } = await queryable.query('SELECT 1 FROM artisan_profiles WHERE slug = $1', [candidate]);
     if (rows.length === 0) {
       return candidate;
     }
