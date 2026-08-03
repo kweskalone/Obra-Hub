@@ -4,6 +4,10 @@ const { generateUniqueSlug } = require('../../src/utils/slugify');
 describe('generateUniqueSlug', () => {
   let userId;
 
+  afterAll(async () => {
+    await pool.end();
+  });
+
   afterEach(async () => {
     await pool.query('DELETE FROM artisan_profiles WHERE user_id = $1', [userId]);
     await pool.query('DELETE FROM users WHERE id = $1', [userId]);
