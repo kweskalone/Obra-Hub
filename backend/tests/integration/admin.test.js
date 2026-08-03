@@ -218,3 +218,71 @@ describe('PATCH /api/admin/artisans/:id/approve', () => {
     expect(res.body.rejection_reason).toBeNull();
   });
 });
+
+describe('PATCH /api/admin/artisans/:id/reject', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('rejects a non-admin token', async () => {
+    const { profile } = await registerArtisan({ phone: '0241125555' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .set('Authorization', `Bearer ${artisanToken}`)
+      .send({ reason: 'Missing photos' });
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 404 for an unknown id', async () => {
+    const res = await request(app)
+      .patch('/api/admin/artisans/00000000-0000-0000-0000-000000000099/reject')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Missing photos' });
+    expect(res.status).toBe(404);
+  });
+
+  it('rejects with a 400 when reason is missing', async () => {
+    const { profile } = await registerArtisan({ phone: '0241126666' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects with a 400 when reason is an empty string', async () => {
+    const { profile } = await registerArtisan({ phone: '0241127777' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: '' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a pending profile with a reason', async () => {
+    const { profile } = await registerArtisan({ phone: '0241128888' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Missing at least 2 portfolio photos' });
+    expect(res.status).toBe(200);
+    expect(res.body.profile_status).toBe('rejected');
+    expect(res.body.rejection_reason).toBe('Missing at least 2 portfolio photos');
+  });
+
+  it('allows rejecting an already-live profile', async () => {
+    const { profile } = await registerArtisan({ phone: '0241129999' });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [profile.id]);
+
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Reported for misrepresentation' });
+    expect(res.status).toBe(200);
+    expect(res.body.profile_status).toBe('rejected');
+    expect(res.body.rejection_reason).toBe('Reported for misrepresentation');
+  });
+});

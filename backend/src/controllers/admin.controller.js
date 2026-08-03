@@ -96,4 +96,31 @@ async function approveArtisan(req, res, next) {
   }
 }
 
-module.exports = { listArtisans, getArtisanById, approveArtisan };
+const rejectSchema = z.object({
+  reason: z.string().min(1, 'A rejection reason is required'),
+});
+
+async function rejectArtisan(req, res, next) {
+  try {
+    const { reason } = rejectSchema.parse(req.body);
+    const { rows } = await pool.query(
+      `UPDATE artisan_profiles
+       SET profile_status = 'rejected', rejection_reason = $2
+       WHERE id = $1
+       RETURNING ${PROFILE_FIELDS}`,
+      [req.params.id, reason]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
+    const [profile] = await attachCrafts(rows);
+    res.json(profile);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: 'A rejection reason is required', details: err.errors });
+    }
+    next(err);
+  }
+}
+
+module.exports = { listArtisans, getArtisanById, approveArtisan, rejectArtisan };
