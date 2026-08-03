@@ -6,7 +6,7 @@ async function getMe(req, res, next) {
     const { rows } = await pool.query(
       `SELECT id, user_id, display_name, slug, bio, craft_origin, availability_status,
               pricing_min, pricing_max, cover_image_url, intro_video_url,
-              city, neighbourhood, is_approved, featured, created_at
+              city, neighbourhood, profile_status, rejection_reason, featured, created_at
        FROM artisan_profiles
        WHERE user_id = $1`,
       [req.user.id]
@@ -72,7 +72,7 @@ async function getBySlug(req, res, next) {
               pricing_min, pricing_max, cover_image_url, intro_video_url,
               city, neighbourhood, featured
        FROM artisan_profiles
-       WHERE slug = $1 AND is_approved = true`,
+       WHERE slug = $1 AND profile_status = 'live'`,
       [req.params.slug]
     );
     if (rows.length === 0) {

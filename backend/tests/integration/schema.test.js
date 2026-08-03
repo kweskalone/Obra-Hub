@@ -41,10 +41,10 @@ describe('artisan_profiles / artisan_crafts schema', () => {
     );
     const profile = await pool.query(
       `INSERT INTO artisan_profiles (user_id, display_name, slug, city, neighbourhood)
-       VALUES ($1, 'Kofi Mensah', 'kofi-mensah', 'Tema', 'Community 5') RETURNING id, is_approved, availability_status`,
+       VALUES ($1, 'Kofi Mensah', 'kofi-mensah', 'Tema', 'Community 5') RETURNING id, profile_status, availability_status`,
       [user.rows[0].id]
     );
-    expect(profile.rows[0].is_approved).toBe(false);
+    expect(profile.rows[0].profile_status).toBe('pending');
     expect(profile.rows[0].availability_status).toBe('open');
 
     const craft = await pool.query(
@@ -52,5 +52,25 @@ describe('artisan_profiles / artisan_crafts schema', () => {
       [profile.rows[0].id, category.rows[0].id]
     );
     expect(craft.rows[0].specializations).toEqual([]);
+  });
+
+  it('supports transitioning a profile to rejected with a reason', async () => {
+    const user = await pool.query(
+      `INSERT INTO users (phone, password_hash, role) VALUES ($1, $2, 'artisan') RETURNING id`,
+      ['+233247654322', 'hash']
+    );
+    const profile = await pool.query(
+      `INSERT INTO artisan_profiles (user_id, display_name, slug, city, neighbourhood)
+       VALUES ($1, 'Ama Boateng', 'ama-boateng', 'Tema', 'Community 5') RETURNING id`,
+      [user.rows[0].id]
+    );
+
+    const rejected = await pool.query(
+      `UPDATE artisan_profiles SET profile_status = 'rejected', rejection_reason = $2
+       WHERE id = $1 RETURNING profile_status, rejection_reason`,
+      [profile.rows[0].id, 'Missing portfolio photos']
+    );
+    expect(rejected.rows[0].profile_status).toBe('rejected');
+    expect(rejected.rows[0].rejection_reason).toBe('Missing portfolio photos');
   });
 });

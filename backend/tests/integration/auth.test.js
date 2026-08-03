@@ -38,10 +38,10 @@ describe('POST /api/auth/register', () => {
     expect(res.body.user.phone).toBe('+233241234567');
     expect(res.body.profile.slug).toBe('kofi-mensah');
 
-    const profile = await pool.query('SELECT is_approved FROM artisan_profiles WHERE id = $1', [
+    const profile = await pool.query('SELECT profile_status FROM artisan_profiles WHERE id = $1', [
       res.body.profile.id,
     ]);
-    expect(profile.rows[0].is_approved).toBe(false);
+    expect(profile.rows[0].profile_status).toBe('pending');
   });
 
   it('rejects an invalid Ghana phone number', async () => {

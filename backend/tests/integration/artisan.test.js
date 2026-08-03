@@ -96,12 +96,23 @@ describe('GET /api/artisans/:slug', () => {
 
   it('returns the public profile once approved', async () => {
     const { profile } = await registerArtisan({ phone: '0241116666' });
-    await pool.query('UPDATE artisan_profiles SET is_approved = true WHERE id = $1', [profile.id]);
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [profile.id]);
 
     const res = await request(app).get(`/api/artisans/${profile.slug}`);
     expect(res.status).toBe(200);
     expect(res.body.slug).toBe(profile.slug);
     expect(res.body).not.toHaveProperty('user_id');
+  });
+
+  it('returns 404 for a profile that was rejected', async () => {
+    const { profile } = await registerArtisan({ phone: '0241117777' });
+    await pool.query(
+      "UPDATE artisan_profiles SET profile_status = 'rejected', rejection_reason = 'Missing photos' WHERE id = $1",
+      [profile.id]
+    );
+
+    const res = await request(app).get(`/api/artisans/${profile.slug}`);
+    expect(res.status).toBe(404);
   });
 
   it('returns 404 for an unknown slug', async () => {
