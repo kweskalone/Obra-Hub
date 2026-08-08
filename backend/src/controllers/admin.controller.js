@@ -138,4 +138,44 @@ async function rejectArtisan(req, res, next) {
   }
 }
 
-module.exports = { listArtisans, getArtisanById, approveArtisan, rejectArtisan };
+const featuredSchema = z.object({
+  featured: z.boolean(),
+});
+
+async function setFeatured(req, res, next) {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
+    const { featured } = featuredSchema.parse(req.body);
+
+    if (featured) {
+      const statusCheck = await pool.query(`SELECT profile_status FROM artisan_profiles WHERE id = $1`, [
+        req.params.id,
+      ]);
+      if (statusCheck.rows.length === 0) {
+        return res.status(404).json({ error: 'Artisan profile not found' });
+      }
+      if (statusCheck.rows[0].profile_status !== 'live') {
+        return res.status(400).json({ error: 'Only live profiles can be featured' });
+      }
+    }
+
+    const { rows } = await pool.query(
+      `UPDATE artisan_profiles SET featured = $2 WHERE id = $1 RETURNING ${PROFILE_FIELDS}`,
+      [req.params.id, featured]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Artisan profile not found' });
+    }
+    const [profile] = await attachCrafts(rows);
+    res.json(profile);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid request body', details: err.errors });
+    }
+    next(err);
+  }
+}
+
+module.exports = { listArtisans, getArtisanById, approveArtisan, rejectArtisan, setFeatured };

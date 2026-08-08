@@ -373,3 +373,72 @@ describe('PATCH /api/admin/artisans/:id/reject', () => {
     expect(res.body.rejection_reason).toBe('Reported for misrepresentation');
   });
 });
+
+describe('PATCH /api/admin/artisans/:id/featured', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('features a live profile', async () => {
+    const { profile } = await registerArtisan({ phone: '0241141001' });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [profile.id]);
+
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/featured`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ featured: true });
+    expect(res.status).toBe(200);
+    expect(res.body.featured).toBe(true);
+  });
+
+  it('rejects featuring a pending profile', async () => {
+    const { profile } = await registerArtisan({ phone: '0241141002' });
+
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/featured`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ featured: true });
+    expect(res.status).toBe(400);
+  });
+
+  it('allows un-featuring regardless of status', async () => {
+    const { profile } = await registerArtisan({ phone: '0241141003' });
+    await pool.query(
+      "UPDATE artisan_profiles SET profile_status = 'rejected', featured = true WHERE id = $1",
+      [profile.id]
+    );
+
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/featured`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ featured: false });
+    expect(res.status).toBe(200);
+    expect(res.body.featured).toBe(false);
+  });
+
+  it('returns 404 for a malformed id', async () => {
+    const res = await request(app)
+      .patch('/api/admin/artisans/not-a-uuid/featured')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ featured: true });
+    expect(res.status).toBe(404);
+  });
+
+  it('rejects a request with no token', async () => {
+    const { profile } = await registerArtisan({ phone: '0241141004' });
+    const res = await request(app).patch(`/api/admin/artisans/${profile.id}/featured`).send({ featured: true });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects a non-admin token', async () => {
+    const { profile } = await registerArtisan({ phone: '0241141005' });
+    const res = await request(app)
+      .patch(`/api/admin/artisans/${profile.id}/featured`)
+      .set('Authorization', `Bearer ${artisanToken}`)
+      .send({ featured: true });
+    expect(res.status).toBe(403);
+  });
+});
