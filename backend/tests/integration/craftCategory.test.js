@@ -126,3 +126,68 @@ describe('PATCH /api/craft-categories/:id', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('DELETE /api/craft-categories/:id', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('deletes an unused category', async () => {
+    const category = await pool.query(`INSERT INTO craft_categories (name) VALUES ('Woodturning') RETURNING id`);
+    const res = await request(app)
+      .delete(`/api/craft-categories/${category.rows[0].id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(204);
+
+    const check = await pool.query('SELECT COUNT(*)::int AS count FROM craft_categories WHERE id = $1', [
+      category.rows[0].id,
+    ]);
+    expect(check.rows[0].count).toBe(0);
+  });
+
+  it('rejects deleting a category still in use, with the in-use count', async () => {
+    const category = await pool.query(`INSERT INTO craft_categories (name) VALUES ('Metal Work') RETURNING id`);
+    const user = await pool.query(
+      `INSERT INTO users (phone, password_hash, role) VALUES ('+233241199001', 'hash', 'artisan') RETURNING id`
+    );
+    const profile = await pool.query(
+      `INSERT INTO artisan_profiles (user_id, display_name, slug, city, neighbourhood)
+       VALUES ($1, 'Test Artisan', 'test-artisan-delete-cat', 'Tema', 'Community 1') RETURNING id`,
+      [user.rows[0].id]
+    );
+    await pool.query(`INSERT INTO artisan_crafts (artisan_id, category_id) VALUES ($1, $2)`, [
+      profile.rows[0].id,
+      category.rows[0].id,
+    ]);
+
+    const res = await request(app)
+      .delete(`/api/craft-categories/${category.rows[0].id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('This category is used by 1 artisan(s) and cannot be deleted');
+  });
+
+  it('returns 404 for an unknown category', async () => {
+    const res = await request(app)
+      .delete('/api/craft-categories/00000000-0000-0000-0000-000000000099')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('rejects a request with no token', async () => {
+    const category = await pool.query(`INSERT INTO craft_categories (name) VALUES ('Bead Work') RETURNING id`);
+    const res = await request(app).delete(`/api/craft-categories/${category.rows[0].id}`);
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects a non-admin token', async () => {
+    const category = await pool.query(`INSERT INTO craft_categories (name) VALUES ('Carpentry') RETURNING id`);
+    const res = await request(app)
+      .delete(`/api/craft-categories/${category.rows[0].id}`)
+      .set('Authorization', `Bearer ${artisanToken}`);
+    expect(res.status).toBe(403);
+  });
+});

@@ -79,4 +79,33 @@ async function updateCategory(req, res, next) {
   }
 }
 
-module.exports = { listCraftCategories, createCategory, updateCategory, isValidCategoryId };
+async function deleteCategory(req, res, next) {
+  try {
+    if (!isValidCategoryId(req.params.id)) {
+      return res.status(404).json({ error: 'Craft category not found' });
+    }
+
+    const usageResult = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM artisan_crafts WHERE category_id = $1`,
+      [req.params.id]
+    );
+    const inUseCount = usageResult.rows[0].count;
+    if (inUseCount > 0) {
+      return res.status(409).json({
+        error: `This category is used by ${inUseCount} artisan(s) and cannot be deleted`,
+      });
+    }
+
+    const { rows } = await pool.query(`DELETE FROM craft_categories WHERE id = $1 RETURNING id`, [
+      req.params.id,
+    ]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Craft category not found' });
+    }
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { listCraftCategories, createCategory, updateCategory, deleteCategory, isValidCategoryId };
