@@ -1,1 +1,34 @@
+# Claude Code / local tooling
+.claude/
+.mcp.json
+CLAUDE.md
 .worktrees/
+.superpowers/
+
+# Dependencies
+node_modules/
+
+# Environment files (never commit real secrets)
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# Logs
+npm-debug.log*
+*.log
+
+# Build output
+dist/
+build/
+.next/
+coverage/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
