@@ -259,6 +259,25 @@ describe('GET /api/artisans query filters', () => {
     expect(res.body.data).toHaveLength(0);
   });
 
+  it('filters by price_min, excluding artisans whose pricing_max is below the threshold', async () => {
+    const tooExpensive = await registerArtisan({ phone: '0241122017', categoryName: 'Leathercraft' });
+    const affordable = await registerArtisan({ phone: '0241122018', categoryName: 'Metalwork' });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = ANY($1::uuid[])", [
+      [tooExpensive.profile.id, affordable.profile.id],
+    ]);
+    await pool.query('UPDATE artisan_profiles SET pricing_min = 100, pricing_max = 150 WHERE id = $1', [
+      tooExpensive.profile.id,
+    ]);
+    await pool.query('UPDATE artisan_profiles SET pricing_min = 200, pricing_max = 300 WHERE id = $1', [
+      affordable.profile.id,
+    ]);
+
+    const res = await request(app).get('/api/artisans').query({ price_min: 200 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((p) => p.id)).toEqual([affordable.profile.id]);
+  });
+
   it('searches by keyword match on craft category name', async () => {
     const named = await registerArtisan({
       phone: '0241122009',
