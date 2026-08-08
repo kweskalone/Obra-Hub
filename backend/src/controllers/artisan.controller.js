@@ -116,6 +116,13 @@ async function getBySlug(req, res, next) {
 }
 
 const browseQuerySchema = z.object({
+  category: z.string().uuid().optional(),
+  city: z.string().trim().min(1).optional(),
+  neighbourhood: z.string().trim().min(1).optional(),
+  availability: z.enum(['open', 'busy']).optional(),
+  price_min: z.coerce.number().int().nonnegative().optional(),
+  price_max: z.coerce.number().int().nonnegative().optional(),
+  q: z.string().trim().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -127,6 +134,44 @@ async function browseArtisans(req, res, next) {
 
     const conditions = [`profile_status = 'live'`];
     const params = [];
+
+    if (query.category) {
+      params.push(query.category);
+      conditions.push(
+        `EXISTS (SELECT 1 FROM artisan_crafts ac WHERE ac.artisan_id = artisan_profiles.id AND ac.category_id = $${params.length})`
+      );
+    }
+    if (query.city) {
+      params.push(query.city);
+      conditions.push(`LOWER(city) = LOWER($${params.length})`);
+    }
+    if (query.neighbourhood) {
+      params.push(query.neighbourhood);
+      conditions.push(`LOWER(neighbourhood) = LOWER($${params.length})`);
+    }
+    if (query.availability) {
+      params.push(query.availability);
+      conditions.push(`availability_status = $${params.length}`);
+    }
+    if (query.price_min !== undefined) {
+      params.push(query.price_min);
+      conditions.push(`pricing_max IS NOT NULL AND pricing_max >= $${params.length}`);
+    }
+    if (query.price_max !== undefined) {
+      params.push(query.price_max);
+      conditions.push(`pricing_min IS NOT NULL AND pricing_min <= $${params.length}`);
+    }
+    if (query.q) {
+      params.push(`%${query.q}%`);
+      const idx = params.length;
+      conditions.push(
+        `(display_name ILIKE $${idx} OR bio ILIKE $${idx} OR EXISTS (
+           SELECT 1 FROM artisan_crafts ac2
+           JOIN craft_categories cc2 ON cc2.id = ac2.category_id
+           WHERE ac2.artisan_id = artisan_profiles.id AND cc2.name ILIKE $${idx}
+         ))`
+      );
+    }
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
