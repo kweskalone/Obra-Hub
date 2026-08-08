@@ -34,4 +34,49 @@ async function createCategory(req, res, next) {
   }
 }
 
-module.exports = { listCraftCategories, createCategory };
+const idParamSchema = z.string().uuid();
+
+function isValidCategoryId(id) {
+  return idParamSchema.safeParse(id).success;
+}
+
+const updateCategorySchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  icon_url: z.string().optional(),
+});
+
+async function updateCategory(req, res, next) {
+  try {
+    if (!isValidCategoryId(req.params.id)) {
+      return res.status(404).json({ error: 'Craft category not found' });
+    }
+    const body = updateCategorySchema.parse(req.body);
+    const fields = Object.keys(body);
+    if (fields.length === 0) {
+      return res.status(400).json({ error: 'No fields provided to update' });
+    }
+
+    const setClause = fields.map((field, index) => `${field} = $${index + 2}`).join(', ');
+    const values = fields.map((field) => body[field]);
+
+    const { rows } = await pool.query(
+      `UPDATE craft_categories SET ${setClause} WHERE id = $1 RETURNING id, name, icon_url`,
+      [req.params.id, ...values]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Craft category not found' });
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid category data', details: err.errors });
+    }
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'A craft category with this name already exists' });
+    }
+    next(err);
+  }
+}
+
+module.exports = { listCraftCategories, createCategory, updateCategory, isValidCategoryId };
