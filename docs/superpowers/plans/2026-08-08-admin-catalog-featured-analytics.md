@@ -792,11 +792,12 @@ describe('GET /api/admin/analytics', () => {
     const { profile: rejectedProfile } = await registerArtisan({
       phone: '0241123002',
       display_name: 'Ama Boateng',
+      categoryName: 'Kente Weaving',
     });
     await pool.query("UPDATE artisan_profiles SET profile_status = 'rejected' WHERE id = $1", [
       rejectedProfile.id,
     ]);
-    await registerArtisan({ phone: '0241123003', display_name: 'Kojo Mensah' });
+    await registerArtisan({ phone: '0241123003', display_name: 'Kojo Mensah', categoryName: 'Bead Work' });
 
     const res = await request(app)
       .get('/api/admin/analytics')
