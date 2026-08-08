@@ -343,6 +343,39 @@ describe('GET /api/artisans query filters', () => {
     const res = await request(app).get('/api/artisans').query({ price_min: 'free' });
     expect(res.status).toBe(400);
   });
+
+  it('treats empty-string query params as omitted rather than 400ing', async () => {
+    const artisan = await registerArtisan({ phone: '0241122019', categoryName: 'Glasswork' });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [artisan.profile.id]);
+
+    const withoutFilters = await request(app).get('/api/artisans');
+    const withEmptyFilters = await request(app)
+      .get('/api/artisans')
+      .query({ city: '', q: '', availability: '', limit: '', offset: '' });
+
+    expect(withEmptyFilters.status).toBe(200);
+    expect(withEmptyFilters.body).toEqual(withoutFilters.body);
+  });
+
+  it('escapes LIKE metacharacters in q so "_" and "%" are not treated as wildcards', async () => {
+    const weaver = await registerArtisan({
+      phone: '0241122020',
+      display_name: 'Kofi Adjei',
+      categoryName: 'Textilework',
+    });
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [weaver.profile.id]);
+    await pool.query("UPDATE artisan_profiles SET bio = 'Specialist weaver in Tema' WHERE id = $1", [
+      weaver.profile.id,
+    ]);
+
+    const underscoreRes = await request(app).get('/api/artisans').query({ q: 'weav_r' });
+    expect(underscoreRes.status).toBe(200);
+    expect(underscoreRes.body.data).toHaveLength(0);
+
+    const percentRes = await request(app).get('/api/artisans').query({ q: '%' });
+    expect(percentRes.status).toBe(200);
+    expect(percentRes.body.data).toHaveLength(0);
+  });
 });
 
 afterAll(async () => {

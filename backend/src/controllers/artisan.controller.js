@@ -115,16 +115,18 @@ async function getBySlug(req, res, next) {
   }
 }
 
+const emptyToUndefined = (schema) => z.preprocess((v) => (v === '' ? undefined : v), schema);
+
 const browseQuerySchema = z.object({
-  category: z.string().uuid().optional(),
-  city: z.string().trim().min(1).optional(),
-  neighbourhood: z.string().trim().min(1).optional(),
-  availability: z.enum(['open', 'busy']).optional(),
-  price_min: z.coerce.number().int().nonnegative().optional(),
-  price_max: z.coerce.number().int().nonnegative().optional(),
-  q: z.string().trim().min(1).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
+  category: emptyToUndefined(z.string().uuid().optional()),
+  city: emptyToUndefined(z.string().trim().min(1).optional()),
+  neighbourhood: emptyToUndefined(z.string().trim().min(1).optional()),
+  availability: emptyToUndefined(z.enum(['open', 'busy']).optional()),
+  price_min: emptyToUndefined(z.coerce.number().int().nonnegative().optional()),
+  price_max: emptyToUndefined(z.coerce.number().int().nonnegative().optional()),
+  q: emptyToUndefined(z.string().trim().min(1).optional()),
+  limit: emptyToUndefined(z.coerce.number().int().min(1).max(100).default(20)),
+  offset: emptyToUndefined(z.coerce.number().int().min(0).default(0)),
 });
 
 async function browseArtisans(req, res, next) {
@@ -162,7 +164,8 @@ async function browseArtisans(req, res, next) {
       conditions.push(`pricing_min IS NOT NULL AND pricing_min <= $${params.length}`);
     }
     if (query.q) {
-      params.push(`%${query.q}%`);
+      const escapedQ = query.q.replace(/[\\%_]/g, '\\$&');
+      params.push(`%${escapedQ}%`);
       const idx = params.length;
       conditions.push(
         `(display_name ILIKE $${idx} OR bio ILIKE $${idx} OR EXISTS (
