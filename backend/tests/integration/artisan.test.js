@@ -121,6 +121,66 @@ describe('GET /api/artisans/:slug', () => {
   });
 });
 
+describe('GET /api/artisans', () => {
+  afterEach(async () => {
+    await pool.query('DELETE FROM artisan_crafts');
+    await pool.query('DELETE FROM artisan_profiles');
+    await pool.query('DELETE FROM craft_categories');
+    await pool.query('DELETE FROM users');
+  });
+
+  it('returns only live profiles, featured first then newest, with public fields and crafts', async () => {
+    const a = await registerArtisan({ phone: '0241120001', display_name: 'Ama Mensah', categoryName: 'Pottery' });
+    const b = await registerArtisan({ phone: '0241120002', display_name: 'Kwame Boateng', categoryName: 'Weaving' });
+    const c = await registerArtisan({ phone: '0241120003', display_name: 'Efua Owusu', categoryName: 'Beadwork' });
+
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [a.profile.id]);
+    await pool.query("UPDATE artisan_profiles SET profile_status = 'live', featured = true WHERE id = $1", [
+      b.profile.id,
+    ]);
+    // c stays pending and must not appear
+
+    const res = await request(app).get('/api/artisans');
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(2);
+    expect(res.body.data.map((p) => p.id)).toEqual([b.profile.id, a.profile.id]);
+    expect(res.body.data[0]).not.toHaveProperty('user_id');
+    expect(res.body.data[0]).not.toHaveProperty('rejection_reason');
+    expect(res.body.data[0]).not.toHaveProperty('profile_status');
+    expect(res.body.data[0].crafts[0].category_name).toBe('Weaving');
+  });
+
+  it('respects limit and offset while total reflects the full count', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      const artisan = await registerArtisan({ phone: `024112101${i}`, categoryName: `Craft ${i}` });
+      await pool.query("UPDATE artisan_profiles SET profile_status = 'live' WHERE id = $1", [artisan.profile.id]);
+    }
+
+    const res = await request(app).get('/api/artisans').query({ limit: 2, offset: 1 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+    expect(res.body.total).toBe(3);
+  });
+
+  it('returns an empty list when nothing is live', async () => {
+    const res = await request(app).get('/api/artisans');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: [], total: 0 });
+  });
+
+  it('rejects an out-of-range limit', async () => {
+    const res = await request(app).get('/api/artisans').query({ limit: 101 });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a negative offset', async () => {
+    const res = await request(app).get('/api/artisans').query({ offset: -1 });
+    expect(res.status).toBe(400);
+  });
+});
+
 afterAll(async () => {
   await pool.end();
 });

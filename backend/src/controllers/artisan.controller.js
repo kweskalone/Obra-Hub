@@ -1,6 +1,39 @@
 const { z } = require('zod');
 const { pool } = require('../config/db');
 
+const PUBLIC_PROFILE_FIELDS = `id, display_name, slug, bio, craft_origin, availability_status,
+       pricing_min, pricing_max, cover_image_url, intro_video_url,
+       city, neighbourhood, featured`;
+
+async function attachCraftsWithNames(profiles) {
+  if (profiles.length === 0) {
+    return profiles;
+  }
+  const ids = profiles.map((profile) => profile.id);
+  const { rows: crafts } = await pool.query(
+    `SELECT ac.artisan_id, ac.category_id, cc.name AS category_name, ac.specializations
+     FROM artisan_crafts ac
+     JOIN craft_categories cc ON cc.id = ac.category_id
+     WHERE ac.artisan_id = ANY($1::uuid[])
+     ORDER BY cc.name`,
+    [ids]
+  );
+  const craftsByArtisan = new Map();
+  for (const craft of crafts) {
+    const existing = craftsByArtisan.get(craft.artisan_id) || [];
+    existing.push({
+      category_id: craft.category_id,
+      category_name: craft.category_name,
+      specializations: craft.specializations,
+    });
+    craftsByArtisan.set(craft.artisan_id, existing);
+  }
+  return profiles.map((profile) => ({
+    ...profile,
+    crafts: craftsByArtisan.get(profile.id) || [],
+  }));
+}
+
 async function getMe(req, res, next) {
   try {
     const { rows } = await pool.query(
@@ -68,9 +101,7 @@ async function updateMe(req, res, next) {
 async function getBySlug(req, res, next) {
   try {
     const { rows } = await pool.query(
-      `SELECT id, display_name, slug, bio, craft_origin, availability_status,
-              pricing_min, pricing_max, cover_image_url, intro_video_url,
-              city, neighbourhood, featured
+      `SELECT ${PUBLIC_PROFILE_FIELDS}
        FROM artisan_profiles
        WHERE slug = $1 AND profile_status = 'live'`,
       [req.params.slug]
@@ -84,4 +115,42 @@ async function getBySlug(req, res, next) {
   }
 }
 
-module.exports = { getMe, updateMe, getBySlug };
+const browseQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+async function browseArtisans(req, res, next) {
+  try {
+    const query = browseQuerySchema.parse(req.query);
+    const { limit, offset } = query;
+
+    const conditions = [`profile_status = 'live'`];
+    const params = [];
+
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+
+    const totalResult = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM artisan_profiles ${whereClause}`,
+      params
+    );
+
+    const dataResult = await pool.query(
+      `SELECT ${PUBLIC_PROFILE_FIELDS} FROM artisan_profiles ${whereClause}
+       ORDER BY featured DESC, created_at DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    );
+
+    const data = await attachCraftsWithNames(dataResult.rows);
+
+    res.json({ data, total: totalResult.rows[0].count });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid query parameters', details: err.errors });
+    }
+    next(err);
+  }
+}
+
+module.exports = { getMe, updateMe, getBySlug, browseArtisans };
