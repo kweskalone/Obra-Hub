@@ -55,6 +55,14 @@ describe('POST /api/craft-categories', () => {
     expect(res.status).toBe(400);
   });
 
+  it('rejects a name longer than 100 characters', async () => {
+    const res = await request(app)
+      .post('/api/craft-categories')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'a'.repeat(101) });
+    expect(res.status).toBe(400);
+  });
+
   it('rejects a request with no token', async () => {
     const res = await request(app).post('/api/craft-categories').send({ name: 'Weaving' });
     expect(res.status).toBe(401);

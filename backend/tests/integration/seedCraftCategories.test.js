@@ -4,6 +4,7 @@ const { seedCraftCategories, CATEGORIES } = require('../../scripts/seed-craft-ca
 describe('seedCraftCategories', () => {
   afterAll(async () => {
     await pool.query('DELETE FROM craft_categories');
+    await pool.end();
   });
 
   it('inserts every category exactly once and is safe to re-run', async () => {

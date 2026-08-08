@@ -11,8 +11,8 @@ async function listCraftCategories(req, res, next) {
 }
 
 const createCategorySchema = z.object({
-  name: z.string().trim().min(1, 'A category name is required'),
-  icon_url: z.string().optional(),
+  name: z.string().trim().min(1, 'A category name is required').max(100),
+  icon_url: z.string().max(500).optional(),
 });
 
 async function createCategory(req, res, next) {
@@ -41,8 +41,8 @@ function isValidCategoryId(id) {
 }
 
 const updateCategorySchema = z.object({
-  name: z.string().trim().min(1).optional(),
-  icon_url: z.string().optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  icon_url: z.string().max(500).optional(),
 });
 
 async function updateCategory(req, res, next) {
@@ -108,4 +108,4 @@ async function deleteCategory(req, res, next) {
   }
 }
 
-module.exports = { listCraftCategories, createCategory, updateCategory, deleteCategory, isValidCategoryId };
+module.exports = { listCraftCategories, createCategory, updateCategory, deleteCategory };
